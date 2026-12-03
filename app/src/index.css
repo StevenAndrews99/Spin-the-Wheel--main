@@ -49,3 +49,15 @@ body {
   from { box-shadow: 0 0 0 4px #fff, 0 0 30px 8px #56d3cc; transform: scale(1.08); }
   to { box-shadow: 0 0 0 7px #56d3cc, 0 0 54px 18px #fff; transform: scale(1.14); }
 }
+
+@keyframes tier-pop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.5); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+  70% { opacity: 1; transform: translate(-50%, -56%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -64%) scale(1); }
+}
+@keyframes blink-steps { to { visibility: hidden; } }
+
+@keyframes crim-in { from { transform: translate(-50%, -100%) scale(.25) translateY(40%); opacity: 0; } to { transform: translate(-50%, -100%) scale(1); opacity: 1; } }
+@keyframes crim-out { to { transform: translate(-50%, -100%) scale(.25) translateY(40%); opacity: 0; } }
+@keyframes crim-caught { 0% { transform: translate(-50%, -100%) scale(1); } 40% { transform: translate(-50%, -100%) scale(1.22); } 100% { transform: translate(-50%, -100%) scale(0) rotate(16deg); opacity: 0; } }

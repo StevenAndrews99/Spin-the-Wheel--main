@@ -22,6 +22,6 @@ export const GAMES: GameDef[] = [
   { id: "press-your-luck", title: "Press Your Luck", description: "Spin the board, dodge the Whammy, win a prize", accent: c[2], kind: "react", icon: "board" },
   { id: "catch-the-criminal", title: "Catch the Criminal", description: "Tap the screen to flash your spotlight and apprehend the moving targets!", accent: c[3], kind: "react", icon: "magnifier" },
   { id: "match-win", title: "Match & Win", description: "Test your memory and flip cards to find a matching pair of prizes!", accent: c[4], kind: "react", icon: "cards" },
-  { id: "retro-jump", title: "Retro Jump & Win", description: "Bounce up the 8-bit platforms — the higher you climb, the better the prize tier!", accent: c[5], kind: "legacy", path: "legacy/retro-jump/index.html", icon: "jump" },
-  { id: "spotlight-shooter", title: "Spot Light Shooter", description: "Catch as many criminals with the spotlight before time runs out!", accent: c[0], kind: "legacy", path: "legacy/spotlight-shooter/index.html", icon: "spotlight" },
+  { id: "retro-jump", title: "Retro Jump & Win", description: "Bounce up the 8-bit platforms — the higher you climb, the better the prize tier!", accent: c[5], kind: "react", icon: "jump" },
+  { id: "spotlight-shooter", title: "Spot Light Shooter", description: "Catch as many criminals with the spotlight before time runs out!", accent: c[0], kind: "react", icon: "spotlight" },
 ];

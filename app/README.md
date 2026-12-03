@@ -30,8 +30,7 @@ npm run build      # outputs dist/ — static files, any web host works
   show/hide per game, background, idle screensaver, deep links (`index.html#prize-wheel`), home button, export/import.
 - Tap the small LVT logo for settings (keypad). Shared setup: `config/hub.json` (newest wins over a browser's saved copy).
   The previous hub's saved settings in the browser are picked up automatically (same storage key).
-- Prize Wheel, Plinko, Match & Win, Press Your Luck and Catch the Criminal are rebuilt in the approved style. The other two games are the earlier standalone pages in
-  `public/legacy/`, opened full-screen in a frame until each is rebuilt. They have **not** been restyled.
+- All seven games are rebuilt in the approved style. (The earlier standalone pages are still in the repo's `games/` folder and in git history; the app no longer loads them.)
 
 ## Plinko
 
@@ -55,6 +54,18 @@ npm run build      # outputs dist/ — static files, any web host works
 - Night scene with a searchlight: tap to flash the spotlight; the nearest criminal inside it is caught, hands over the prize it carries (stock −1, shared) and the approved win screen follows. One criminal per 5 of a prize in stock (rounded up), up to a cap on screen; with stock over the cap every prize keeps one runner first.
 - Criminals roam below the header art. Figure size, speed presets and the spotlight radius are in stage pixels as on the earlier page (figure 58 px). Settings: prizes and counts, speed, cap, spotlight, look (figure/pixel/emoji), figure and searchlight images (their flat backgrounds are removed in the browser), night image, beam colour, music, export (`config/catch-the-criminal.json`). The earlier page's saved setup (`lvt_catch-the-criminal_v1`) is migrated on first load.
 
+### Retro Jump & Win
+- Physics ported unchanged (fixed 60 Hz, swept platform collision, difficulty ramping with altitude) on the 1080 x 1920 stage. Hold the left or right half of the screen to steer (arrow keys / A D also work; optional tilt steering).
+- Three height tiers (metres to unlock each; defaults 50 / 150 / 320). Each prize belongs to a tier; when the run ends the reached tier hands out one in-stock prize, falling back to the next lower tier if empty. Falling before Tier 1 is Game Over.
+- Start screen, Game Over, tier banners and the Top 5 "Top Climbers" board use the approved header art, fonts, SPIN-style button and win screen. Board is per device (`lvt_retro-jump_leaderboard_v1`, same key as the earlier page) and not part of the setup file.
+- Settings: tiers, prizes (tier, count, win text/colour/artwork), difficulty, tilt, text, background, player/platform colours and sprites, music (this visit only: browsers can't keep a chosen file), confetti, auto-close, passcode, export/import (`config/retro-jump.json`). The earlier page's saved setup (`lvt_retro-jump_v1`) is migrated; its green theme is not (the approved palette is used).
+- Default tier assignment of the six approved prizes is a placeholder (Air Freshener/Divot Tool = 1, Wallet/Multi-tool = 2, Lego/Challenge Coin = 3): change it in settings.
+
+### Spot Light Shooter
+- The range scene with the LVT lamp, criminals popping up from cover spots, a tap flashes the searchlight and catches what's in it, timed round (default 30 s). Prize = highest tier whose catch count is reached and still in stock (ties drawn at random). Top 5 "Most Caught" board per device.
+- Scene art and the criminal are the earlier page's pictures, extracted to `public/ss/`. Cover spots default to the band that stays on screen in portrait (x 23-77% of the picture); the settings editor shades what is cut off. Uploaded criminals have light backgrounds removed.
+- Settings: prizes (count, catches needed), timing, searchlight size, darkness, cover-spot/lamp editor, text, pictures, background, confetti, auto-close, passcode, export/import (`config/spotlight-shooter.json`). The earlier page's saved setup (`lvt_spotlight-shooter_v1`) is migrated.
+
 ## Presets
 
 `public/config/presets/prize-wheel.previous-prizes.json` — the five prizes (and stock/odds) from the previous wheel,
@@ -62,4 +73,5 @@ using the approved artwork. To use it: import it in the wheel settings, or copy 
 
 ## Not done yet
 
-Rebuilding Spotlight Shooter and Retro Jump in the approved style.
+- Nothing has been tested on the ViewSonic EP5542T (Android browser) yet.
+- The hub and every non-wheel game still need Branding sign-off.

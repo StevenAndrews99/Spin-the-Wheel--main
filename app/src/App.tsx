@@ -9,6 +9,8 @@ import { CatchCriminal } from "./games/catch-the-criminal/CatchCriminal";
 import { MatchWin } from "./games/match-win/MatchWin";
 import { Plinko } from "./games/plinko/Plinko";
 import { PressYourLuck } from "./games/press-your-luck/PressYourLuck";
+import { RetroJump } from "./games/retro-jump/RetroJump";
+import { SpotlightShooter } from "./games/spotlight-shooter/SpotlightShooter";
 import { PrizeWheel } from "./games/prize-wheel/PrizeWheel";
 import { FitStage } from "./lib/Stage";
 
@@ -71,7 +73,7 @@ export default function App() {
       )}
       {game?.kind === "react" && (
         <>
-          <FitStage>{game.id === "plinko" ? <Plinko /> : game.id === "catch-the-criminal" ? <CatchCriminal /> : game.id === "match-win" ? <MatchWin /> : game.id === "press-your-luck" ? <PressYourLuck /> : <PrizeWheel />}</FitStage>
+          <FitStage>{game.id === "plinko" ? <Plinko /> : game.id === "catch-the-criminal" ? <CatchCriminal /> : game.id === "match-win" ? <MatchWin /> : game.id === "press-your-luck" ? <PressYourLuck /> : game.id === "retro-jump" ? <RetroJump /> : game.id === "spotlight-shooter" ? <SpotlightShooter /> : <PrizeWheel />}</FitStage>
           <HomeButton onClick={exit} />
         </>
       )}
