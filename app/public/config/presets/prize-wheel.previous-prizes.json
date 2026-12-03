@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "prizes": [
+    {
+      "id": "lvt-golf-ball",
+      "label": "GOLF BALLS",
+      "winText": "LVT GOLF BALLS",
+      "color": "#00a19a",
+      "textColor": "",
+      "icon": "prizes/lvt-golf-ball-icon.svg",
+      "img": "prizes/lvt-golf-ball.png",
+      "imgSize": "contain",
+      "imgAlign": "center center",
+      "count": 4,
+      "winPerc": 15
+    },
+    {
+      "id": "air-freshener",
+      "label": "AIR FRESHENER",
+      "winText": "AIR FRESHENER",
+      "color": "#2196F3",
+      "textColor": "",
+      "icon": "prizes/air-freshener-icon.svg",
+      "img": "prizes/air-freshener.png",
+      "imgSize": "contain",
+      "imgAlign": "center center",
+      "count": 100,
+      "winPerc": 35
+    },
+    {
+      "id": "lvt-hat",
+      "label": "LVT HAT",
+      "winText": "LVT HAT",
+      "color": "#00726e",
+      "textColor": "",
+      "icon": "prizes/lvt-hat-icon.svg",
+      "img": "prizes/lvt-hat.png",
+      "imgSize": "contain",
+      "imgAlign": "center center",
+      "count": 20,
+      "winPerc": 20
+    },
+    {
+      "id": "lvt-lego-set",
+      "label": "LVT LEGO",
+      "winText": "LVT LEGO SET",
+      "color": "#3a3d44",
+      "textColor": "",
+      "icon": "prizes/lvt-lego-set-icon.svg",
+      "img": "prizes/lvt-lego-set.png",
+      "imgSize": "contain",
+      "imgAlign": "center center",
+      "count": 999,
+      "winPerc": 20
+    },
+    {
+      "id": "gun-safe",
+      "label": "GUN SAFE",
+      "winText": "GUN SAFE",
+      "color": "#F44336",
+      "textColor": "",
+      "icon": "prizes/gun-safe-icon.svg",
+      "img": "prizes/gun-safe.png",
+      "imgSize": "contain",
+      "imgAlign": "center center",
+      "count": 1,
+      "winPerc": 10
+    }
+  ],
+  "passcode": "32465",
+  "headerImg": "",
+  "hideHeader": false,
+  "bgColor": "",
+  "bgImage": "",
+  "spinImg": "",
+  "confetti": false,
+  "autoDismissSeconds": 8
+}

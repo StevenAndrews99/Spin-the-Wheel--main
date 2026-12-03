@@ -1,0 +1,34 @@
+{
+  "hubTitle": "LVT Game Hub",
+  "hubSubtitle": "Tap a game to play",
+  "accent": "",
+  "bgColor": "",
+  "bgImage": "",
+  "screensaverImg": "hub/screensaver.jpg",
+  "idleSeconds": 180,
+  "games": {
+    "prize-wheel": {
+      "image": "hub/card-prize-wheel.jpg"
+    },
+    "plinko": {
+      "image": "hub/card-plinko.jpg"
+    },
+    "press-your-luck": {
+      "image": "hub/card-press-your-luck.jpg"
+    },
+    "catch-the-criminal": {
+      "image": "hub/card-catch-the-criminal.jpg"
+    },
+    "match-win": {
+      "image": "hub/card-match-win.jpg"
+    },
+    "retro-jump": {
+      "title": "LVT JUMP ",
+      "image": "hub/card-retro-jump.jpg"
+    },
+    "spotlight-shooter": {
+      "image": "hub/card-spotlight-shooter.jpg"
+    }
+  },
+  "updatedAt": 1784670398374
+}

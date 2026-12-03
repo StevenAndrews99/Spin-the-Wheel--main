@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "lvt-prizes-dev",
+      "runtimeExecutable": "/Users/steven.andrews/Desktop/Spin-the-Wheel--main/.tools/node/bin/node",
+      "runtimeArgs": ["/Users/steven.andrews/Desktop/Spin-the-Wheel--main/app/node_modules/vite/bin/vite.js", "/Users/steven.andrews/Desktop/Spin-the-Wheel--main/app", "--port", "5173", "--strictPort"],
+      "port": 5173
+    }
+  ]
+}

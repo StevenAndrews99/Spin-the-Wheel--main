@@ -1,0 +1,982 @@
+<!--
+  ============================================================================
+  PRESS YOUR LUCK  —  LVT Kiosk Game  (PRIZE EDITION — LVT branded skin)
+  ----------------------------------------------------------------------------
+  Single self-contained file. No external/runtime dependencies so it runs
+  offline and on GitHub Pages, per the LVT Kiosk Game Standard.
+
+  GAME MODEL (pure prize kiosk — matches the Wheel / Plinko drop)
+  ---------------------------------------------------------------
+  - No cash Bank, no Lives. One spin = one result.
+  - Every one of the 18 board squares is EITHER a physical prize OR a Whammy.
+    Each square is individually editable in the admin (tap a square, pick what
+    goes there), just like the prize spaces on the Plinko drop.
+  - Odds are PER-SQUARE (Plinko-style): the Whammy % (admin slider) is the total
+    chance of any whammy; the remaining probability splits evenly across the
+    live prize squares — so a prize on more squares wins more often.
+  - Prizes use the shared LVT model: name, inventory, board tile art (off/lit),
+    winner product photo + banner color, relative weight. Inventory decrements
+    the instant a prize is won; a depleted prize is pulled from play
+    ("SOLD OUT") and the odds redistribute across whatever is left, always
+    summing to 100%.
+
+  VISUAL SKIN (MKG-2174)
+  ----------------------------------------------------------------------------
+  Board, tiles, spin button, whammy character and winner banners all come from
+  the MKG-2174 "Press Your Luck" asset set, embedded below as data URIs so the
+  whole game still ships as one file. The board is a portrait 4-wide x 7-tall
+  ring of 18 tiles around a centre console (badge + SPIN button + tagline,
+  baked into the board background); winner/whammy screens are a diagonal
+  banner (purple / blue / kingfisher teal / red-for-whammy) with the product
+  photo and copy laid on top.
+
+  Config key:  lvt_press-your-luck_v1
+  ============================================================================
+-->
+<meta charset="utf-8">
+<!-- Kiosk hardening (Standard B): lock zoom + fit notches -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Press Your Luck</title>
+
+<style>
+  /* ===================== DESIGN TOKENS ===================== */
+  :root{
+    --accent:#22d3ee;                /* cyan (admin-editable)            */
+    --neon:#fde047;                  /* neon yellow                      */
+    --bg:#0b0716;                    /* deep dark (fallback behind cover) */
+    --bg2:#0c0620;
+    --panel:#241247;
+    --panel2:#170a33;
+    --line:#3a1f6e;
+    --text:#f4ecff;
+    --danger:#ef2b4b;
+    --tile-radius:14px;
+  }
+
+  /* ===================== KIOSK RESET (Standard B) ===================== */
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{
+    height:100%;margin:0;overflow:hidden;overscroll-behavior:none;
+    background:var(--bg2);color:var(--text);
+    font-family:"Trebuchet MS","Segoe UI",system-ui,-apple-system,sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+    touch-action:manipulation;
+  }
+  body{touch-action:none}
+  button{font-family:inherit;color:inherit;cursor:pointer;border:none;background:none}
+  img{max-width:100%}
+  :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+  #stage{
+    position:fixed;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;
+    background:var(--bg);
+  }
+
+  /* ===================== HEADER (just the settings gear now — the logo
+     badge is baked into the board background art) ===================== */
+  header{flex:0 0 auto;position:relative;height:0}
+  #gearBtn{position:absolute;top:10px;right:10px;z-index:50;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.18);color:#fff;opacity:.8;transition:transform .2s}
+  #gearBtn:active{transform:scale(.9)}
+
+  /* ===================== BOARD ===================== */
+  #boardWrap{flex:1 1 auto;display:grid;place-items:center;min-height:0;padding:2px;transform-origin:top left;transition:transform .6s cubic-bezier(.22,1,.36,1);z-index:30}
+  #boardWrap.shrink{transform:scale(.32);z-index:45;pointer-events:none}
+  #board{
+    position:relative;
+    height:95vh;width:53.4vh;
+    display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(7,1fr);
+    gap:var(--gap,6px);padding:var(--gap,6px);border-radius:18px;
+    background:center/cover no-repeat var(--boardBg, linear-gradient(160deg,#123,#012));
+    box-shadow:0 24px 60px rgba(0,0,0,.55);
+    overflow:hidden;
+  }
+
+  .tile{
+    position:relative;border-radius:var(--tile-radius);
+    display:flex;align-items:center;justify-content:center;
+    background-size:cover;background-position:center;background-repeat:no-repeat;
+    box-shadow:0 4px 0 rgba(0,0,0,.35);
+    transition:transform .08s ease;
+  }
+  .tile .lbl{position:absolute;left:2%;right:2%;bottom:3%;font-size:var(--lbl,8px);letter-spacing:.02em;text-transform:uppercase;font-weight:800;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);text-align:center;line-height:1.05}
+  .t-soldout{filter:grayscale(1) brightness(.5)}
+  .t-soldout .sold{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;font-size:var(--sold,11px);letter-spacing:.08em;background:rgba(0,0,0,.55);color:#fff;transform:rotate(-8deg);border-radius:var(--tile-radius)}
+
+  .tile.lit{transform:scale(1.08);box-shadow:0 0 0 3px #fff,0 0 26px 10px rgba(255,255,255,.6);z-index:5;filter:brightness(1.18) saturate(1.15)}
+  .tile.win{animation:tileWin .5s ease infinite alternate}
+  @keyframes tileWin{from{box-shadow:0 0 0 3px #fff,0 0 22px 6px var(--neon)}to{box-shadow:0 0 0 5px var(--neon),0 0 40px 16px #fff;transform:scale(1.14)}}
+
+  /* ===================== CENTRE CONSOLE ===================== */
+  #console{
+    grid-column:2 / 4;grid-row:2 / 7;
+    display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+    padding:2% 2% 4%;text-align:center;
+  }
+  #consoleTop{flex:0 0 36%}
+  #spinBtnWrap{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:100%;margin:2% 0}
+  #spinBtnImg{width:92%;height:auto;display:block;filter:drop-shadow(0 10px 18px rgba(0,0,0,.5))}
+  .circleBtn{width:var(--circleW,200px);height:var(--circleW,200px);border-radius:50%;display:grid;place-items:center;font-weight:900;text-transform:uppercase;letter-spacing:.04em;font-size:var(--circleFont,22px);color:#fff;background:radial-gradient(120% 120% at 35% 25%,#ff8a99,#c1122e 60%,#7c0a1c);box-shadow:0 10px 18px rgba(0,0,0,.5),inset 0 0 0 4px rgba(255,255,255,.25);animation:pulse .7s infinite}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+  #consoleBottom{flex:0 0 auto;display:flex;flex-direction:column}
+  #consoleBottom>*+*{margin-top:.3em}
+  #status{font-size:var(--statusFont,18px);font-weight:900;letter-spacing:.02em;text-transform:uppercase;min-height:1.1em;color:var(--neon);text-shadow:0 0 10px rgba(253,224,71,.4)}
+  #subStatus{font-size:var(--subFont,13px);opacity:.9;font-weight:700;color:#8fe3d8;min-height:1em}
+
+  .shake{animation:shake .5s cubic-bezier(.36,.07,.19,.97) both}
+  @keyframes shake{10%,90%{transform:translate(-2px,0)}20%,80%{transform:translate(4px,0)}30%,50%,70%{transform:translate(-8px,0)}40%,60%{transform:translate(8px,0)}}
+  .bounce{animation:bounce .45s ease}
+  @keyframes bounce{0%{transform:scale(.7)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+
+  /* ===================== RESULT OVERLAYS (winner + whammy) ===================== */
+  .overlay{position:fixed;top:0;right:0;bottom:0;left:0;z-index:40;display:flex;flex-direction:column;background-size:cover;background-position:center;overflow:hidden;transform:translateY(100%);transition:transform .55s cubic-bezier(.22,1,.36,1);pointer-events:none}
+  .overlay.show{transform:translateY(0);pointer-events:auto}
+  .ovBanner{position:absolute;top:23%;left:4%;right:4%;font-weight:900;text-transform:uppercase;letter-spacing:.02em;color:#fff;font-size:var(--bannerFont,48px);line-height:1;transform:rotate(-14deg);transform-origin:left top;text-shadow:0 4px 10px rgba(0,0,0,.35);animation:bounce .5s ease}
+  .ovBody{position:absolute;left:0;right:0;top:34%;bottom:9%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 4%}
+  .ovBody>*+*{margin-top:var(--ovGap,10px)}
+  .ovProduct{flex:1 1 auto;min-height:0;width:100%;max-width:100vmin;object-fit:contain;filter:drop-shadow(0 14px 22px rgba(0,0,0,.4))}
+  .ovName{font-size:var(--nameFont,26px);font-weight:900;font-style:italic;color:#fff;text-shadow:0 3px 8px rgba(0,0,0,.4);flex:0 0 auto}
+  .whammyFace{width:88%;max-width:78vmin;height:auto;flex:1 1 auto;min-height:0;object-fit:contain;filter:drop-shadow(0 8px 16px rgba(0,0,0,.4))}
+  #whammyOverlay .ovBody .sub{font-size:var(--subFont2,17px);font-weight:800;font-style:italic;color:#fff;max-width:80vmin}
+  .dismissHint{position:fixed;bottom:14px;left:0;right:0;text-align:center;font-size:14px;opacity:.75;font-weight:700;letter-spacing:.08em;color:#fff;z-index:41}
+
+  #confetti{position:fixed;top:0;right:0;bottom:0;left:0;z-index:60;pointer-events:none;display:none}
+  #confetti.show{display:block}
+
+  /* ===================== ADMIN (Standard C/F) ===================== */
+  #adminBackdrop{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.6);z-index:70;display:none}
+  #adminBackdrop.show{display:block}
+  #adminPanel{position:fixed;top:0;right:0;bottom:0;z-index:71;width:430px;max-width:94vw;background:linear-gradient(180deg,var(--panel),var(--panel2));border-left:1px solid var(--line);transform:translateX(102%);transition:transform .28s ease;display:flex;flex-direction:column;touch-action:pan-y}
+  #adminPanel.show{transform:translateX(0)}
+  #adminPanel header{height:auto;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);display:flex}
+  #adminPanel header h2{margin:0;font-size:18px;color:var(--neon)}
+  #adminBody>*+*{margin-top:18px}
+  #adminBody{overflow-y:auto;padding:16px;display:flex;flex-direction:column;-webkit-overflow-scrolling:touch}
+  .fieldset{background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .fieldset > .h{font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.7;margin-bottom:10px;font-weight:800}
+  .fieldset > .hint{font-size:11px;opacity:.55;margin:-6px 0 10px;font-weight:600}
+  .row{display:flex;align-items:center;justify-content:space-between;margin:8px 0}
+  .row>*+*{margin-left:10px}
+  .row label{font-size:13px;font-weight:700}
+  .row .val{font-size:13px;font-weight:900;color:var(--accent);min-width:52px;text-align:right}
+  input[type=text],input[type=number]{background:#0d0522;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;width:100%}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  input[type=color]{width:44px;height:32px;border:1px solid var(--line);border-radius:8px;background:none;padding:0}
+  select{background:#0d0522;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 8px;font-size:13px}
+  .miniBtn{background:var(--accent);color:#08131a;font-weight:800;border-radius:8px;padding:8px 12px;font-size:13px}
+  .miniBtn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  .miniBtn.danger{background:var(--danger);color:#fff}
+  .prizeCard{background:#0d0522;border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+  .prizeCard .pc-top{display:flex;align-items:center;margin-bottom:8px}
+  .prizeCard .pc-top>*+*{margin-left:8px}
+  .prizeCard .pc-sw{width:28px;height:28px;border-radius:6px;flex:0 0 auto;border:1px solid rgba(255,255,255,.2);object-fit:cover;background:#000}
+  .prizeCard .pc-name{flex:1;font-weight:800}
+  .imgSlot>*+*{margin-left:8px}
+  .imgSlot{display:flex;align-items:center;margin:6px 0;font-size:12px}
+  .imgSlot .prev{width:40px;height:40px;border-radius:6px;background:#160a2e;object-fit:contain;border:1px solid var(--line)}
+  .fileLbl{background:var(--accent);color:#08131a;font-weight:800;border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer}
+  .fileLbl input{display:none}
+  .fullBtn{width:100%;padding:12px;border-radius:10px;font-weight:900;font-size:14px}
+
+  /* Board editor mini-board (4x7 to match the live board) */
+  #miniBoard{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(7,1fr);gap:4px;width:220px;height:385px;margin:0 auto}
+  .mini{border-radius:7px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:9px;font-weight:800;color:#fff;padding:2px;overflow:hidden;line-height:1.02;text-shadow:0 1px 2px rgba(0,0,0,.6);box-shadow:inset 0 0 0 1px rgba(0,0,0,.3);cursor:pointer;background-size:cover;background-position:center}
+  .mini.center{grid-column:2/4;grid-row:2/7;background:rgba(0,0,0,.3);color:var(--text);opacity:.7;font-size:9px;cursor:default;text-shadow:none;box-shadow:none}
+  .mini .mlbl{font-size:9px}
+
+  /* Square picker */
+  #squarePicker{position:fixed;top:0;right:0;bottom:0;left:0;z-index:82;background:rgba(4,2,14,.85);display:none;align-items:center;justify-content:center;padding:20px}
+  #squarePicker.show{display:flex}
+  .pickBox{background:linear-gradient(160deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:16px;padding:16px;width:360px;max-width:92vw;max-height:80vh;overflow-y:auto}
+  .pickBox h3{margin:0 0 4px;color:var(--neon);font-size:16px}
+  .pickBox .psub{font-size:12px;opacity:.6;margin-bottom:12px}
+  .pickOpt>*+*{margin-left:10px}
+  .pickOpt{display:flex;align-items:center;width:100%;background:#0d0522;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-weight:800;font-size:14px;text-align:left;color:var(--text)}
+  .pickOpt .sw{width:26px;height:26px;border-radius:6px;flex:0 0 auto;background-size:cover;background-position:center;background-color:#000}
+  .pickOpt .meta{margin-left:auto;font-size:11px;opacity:.6;font-weight:700}
+  .pickOpt.sel{outline:2px solid var(--accent)}
+
+  /* PIN keypad (code 2005) */
+  #pinOverlay{position:fixed;top:0;right:0;bottom:0;left:0;z-index:80;background:rgba(4,2,14,.9);display:none;align-items:center;justify-content:center}
+  #pinOverlay.show{display:flex}
+  .pinBox{background:linear-gradient(160deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:18px;padding:22px;width:320px;max-width:94vw;text-align:center}
+  .pinBox h3{margin:0 0 4px;color:var(--neon)}
+  .pinBox .dots{display:flex;justify-content:center;margin:16px 0}
+  .pinBox .dot{margin:0 6px}
+  .pinBox .dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--accent)}
+  .pinBox .dot.on{background:var(--accent)}
+  .pinBox.err{animation:shake .4s}
+  .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .keys button{background:#0d0522;border:1px solid var(--line);border-radius:12px;padding:16px 0;font-size:22px;font-weight:800}
+  .keys button:active{background:var(--accent);color:#08131a}
+
+  @media (prefers-reduced-motion: reduce){ .shake,.bounce,.circleBtn,.tile.win,.ovBanner{animation:none!important} }
+</style>
+
+<div id="stage">
+  <header>
+    <h1 id="title" class="visually-hidden">Press Your Luck</h1>
+    <button id="gearBtn" aria-label="Settings">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+    </button>
+  </header>
+
+  <div id="boardWrap">
+    <div id="board" role="group" aria-label="Press Your Luck board">
+      <div id="console">
+        <div id="consoleTop"></div>
+        <div id="spinBtnWrap"></div>
+        <div id="consoleBottom">
+          <div id="status"></div>
+          <div id="subStatus">Land on a prize — dodge the Whammy!</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- WHAMMY -->
+<div class="overlay" id="whammyOverlay" aria-live="assertive">
+  <div class="ovBanner">WHAMMY!</div>
+  <div class="ovBody">
+    <img class="whammyFace" id="whammyCharImg" alt="">
+    <div class="sub">No prize this time — give it another spin!</div>
+  </div>
+  <div class="dismissHint">Tap anywhere to play again</div>
+</div>
+
+<!-- WINNER POP-UP -->
+<div class="overlay" id="winnerOverlay" aria-live="assertive">
+  <div class="ovBanner">WINNER!</div>
+  <div class="ovBody">
+    <img class="ovProduct" id="winnerImg" alt="">
+    <div class="ovName" id="winnerName"></div>
+  </div>
+  <div class="dismissHint">Tap anywhere to continue</div>
+</div>
+
+<canvas id="confetti"></canvas>
+
+<!-- ADMIN -->
+<div id="adminBackdrop"></div>
+<aside id="adminPanel" aria-label="Admin settings" aria-hidden="true">
+  <header><h2>⚙ Admin Panel</h2><button class="miniBtn ghost" id="adminClose">✕ Close</button></header>
+  <div id="adminBody">
+
+    <div class="fieldset">
+      <div class="h">Odds</div>
+      <div class="hint">Whammy % is the total chance of landing on any whammy. The rest is split evenly across the live prize squares.</div>
+      <div class="row"><label>Whammy chance</label><span class="val" id="whammyVal">28%</span></div>
+      <input type="range" id="cfgWhammy" min="0" max="40" step="1">
+    </div>
+
+    <div class="fieldset">
+      <div class="h">Tagline</div>
+      <div class="hint">Small text shown under the SPIN button before a spin.</div>
+      <input type="text" id="cfgIdleSub" maxlength="70">
+    </div>
+
+    <!-- Per-square board editor (Plinko-style) -->
+    <div class="fieldset">
+      <div class="h">Board Squares</div>
+      <div class="hint">Tap any square to set it to a prize or a Whammy.</div>
+      <div id="miniBoard"></div>
+    </div>
+
+    <!-- Prize definitions CRUD (Standard D) -->
+    <div class="fieldset">
+      <div class="h">Prizes</div>
+      <div class="hint">Define prizes here, then place them on squares above. Board art (off/lit) and the winner product photo come from the MKG-2174 asset set — upload replacements any time.</div>
+      <div id="prizeList"></div>
+      <button class="miniBtn fullBtn" id="addPrize">+ Add prize</button>
+    </div>
+
+    <div class="fieldset">
+      <div class="h">Publish</div>
+      <button class="miniBtn fullBtn" id="exportBtn">⬇ Export settings (config.json)</button>
+      <div class="row" style="margin-top:8px"><label style="opacity:.6;font-weight:600;font-size:11px">Saved to this device automatically. Export &amp; upload config.json to publish for everyone.</label></div>
+      <button class="miniBtn ghost fullBtn" id="resetCfg" style="margin-top:8px">Reset to defaults</button>
+    </div>
+  </div>
+</aside>
+
+<!-- SQUARE PICKER -->
+<div id="squarePicker">
+  <div class="pickBox">
+    <h3 id="pickTitle">Set square</h3>
+    <div class="psub">Choose what lands on this square</div>
+    <div id="pickOpts"></div>
+    <button class="miniBtn ghost fullBtn" id="pickCancel">Cancel</button>
+  </div>
+</div>
+
+<!-- PIN KEYPAD (code 2005) -->
+<div id="pinOverlay">
+  <div class="pinBox" id="pinBox">
+    <h3>Enter Code</h3>
+    <div style="font-size:12px;opacity:.6">Admin access</div>
+    <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+    <div class="keys">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button data-k="x">✕</button><button data-k="0">0</button><button data-k="del">⌫</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ==========================================================================
+   0. CONSTANTS & DOM HELPERS
+   ========================================================================== */
+const GAME_ID = "press-your-luck";
+const LS_KEY  = "lvt_" + GAME_ID + "_v1";
+const ADMIN_CODE = "2005";
+const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const $  = (s,r=document) => r.querySelector(s);
+const el = (tag,cls) => { const n=document.createElement(tag); if(cls) n.className=cls; return n; };
+
+/* Perimeter placement (4 cols x 7 rows — matches the MKG-2174 wireframe),
+   clockwise from top-left -> 18 cells. Centre console occupies cols2-3,
+   rows2-6. */
+const PERIM = [
+  [1,1],[1,2],[1,3],[1,4],           // top
+  [2,4],[3,4],[4,4],[5,4],[6,4],     // right
+  [7,4],[7,3],[7,2],[7,1],           // bottom
+  [6,1],[5,1],[4,1],[3,1],[2,1]      // left
+];
+
+/* ==========================================================================
+   1. CONFIG (Standard H)
+   ========================================================================== */
+function defaultLayout(){
+  const ids = ["gunsafe","whammy","divot","airfreshener","whammy","legokit","multitool","whammy",
+               "wallet","golfballs","hat","whammy","gunsafe","divot","airfreshener","flashlight",
+               "legokit","whammy"];
+  return ids.map(x=> x==="whammy" ? {type:"whammy"} : {type:"prize",prizeId:x});
+}
+function defaultPrizes(){
+  return [
+    { id:"gunsafe",      name:"Gun Safe",      inventory:5,  color:"#995cd7", tileOff:"", tileOn:"", productPhoto:"", winnerBg:"kingfisher" },
+    { id:"golfballs",    name:"Golf Balls",    inventory:25, color:"#995cd7", tileOff:"", tileOn:"", productPhoto:"", winnerBg:"purple" },
+    { id:"divot",        name:"Divot Tool",    inventory:15, color:"#478ecc", tileOff:"", tileOn:"", productPhoto:"", winnerBg:"blue" },
+    { id:"airfreshener", name:"Air Freshener", inventory:15, color:"#995cd7", tileOff:"", tileOn:"", productPhoto:"", winnerBg:"purple" },
+    { id:"flashlight",   name:"Flashlight",    inventory:15, color:"#00a19a", tileOff:"", tileOn:"", productPhoto:"", winnerBg:"kingfisher" },
+    { id:"legokit",      name:"Lego Kit",      inventory:15, color:"#478ecc", tileOff:"", tileOn:"", productPhoto:"", winnerBg:"blue" },
+    { id:"multitool",    name:"Multi-Tool",    inventory:15, color:"#995cd7", tileOff:"", tileOn:"", productPhoto:"", winnerBg:"purple" },
+    { id:"wallet",       name:"Wallet",        inventory:15, color:"#00a19a", tileOff:"", tileOn:"", productPhoto:"", winnerBg:"kingfisher" },
+    { id:"hat",          name:"Hat",           inventory:25, color:"#478ecc", tileOff:"", tileOn:"", productPhoto:"", winnerBg:"blue" }
+  ];
+}
+function defaultConfig(){
+  return {
+    updatedAt: 0,
+    title: "PRESS YOUR LUCK",
+    accent: "#22d3ee",
+    boardBg: "",
+    whammyProb: 0.28,
+    whammyColor: "#ee4338",
+    whammyTileOff: "",
+    whammyTileOn: "",
+    whammyChar: "",
+    whammyBg: "",
+    spinBtnImg: "",
+    winnerBgs: { purple:"", blue:"", kingfisher:"", red:"" },
+    idleTitle: "",
+    idleSub: "Land on a prize — dodge the Whammy!",
+    prizes: defaultPrizes(),
+    layout: defaultLayout()
+  };
+}
+let cfg = defaultConfig();
+
+function loadLocal(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)); }catch(e){ return null; } }
+function saveLocal(){ cfg.updatedAt = Date.now(); try{ localStorage.setItem(LS_KEY, JSON.stringify(cfg)); }catch(e){} }
+
+async function bootConfig(){
+  const local = loadLocal();
+  let published = null;
+  try{ const res = await fetch("config.json",{cache:"no-store"}); if(res.ok) published = await res.json(); }catch(e){}
+  if(published && (!local || (published.updatedAt||0) >= (local.updatedAt||0))){
+    cfg = Object.assign(defaultConfig(), published);
+  } else if(local){
+    cfg = Object.assign(defaultConfig(), local);
+  }
+  cfg.winnerBgs = Object.assign({purple:"",blue:"",kingfisher:"",red:""}, cfg.winnerBgs||{});
+  cfg.prizes = (cfg.prizes||[]).map(p=>Object.assign({inventory:0,color:"#a3e635",tileOff:"",tileOn:"",productPhoto:"",winnerBg:"purple"},p));
+  if(!Array.isArray(cfg.layout) || cfg.layout.length!==18) cfg.layout = defaultLayout();
+}
+
+function exportConfig(){
+  saveLocal();
+  const blob = new Blob([JSON.stringify(cfg,null,2)],{type:"application/json"});
+  const a = el("a"); a.href = URL.createObjectURL(blob); a.download = "config.json";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ==========================================================================
+   2. IMAGE COMPRESSION (Standard G)
+   ========================================================================== */
+function compressImage(file, maxEdge){
+  return new Promise((resolve)=>{
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        let {width:w,height:h} = img;
+        const scale = Math.min(1, maxEdge/Math.max(w,h));
+        w=Math.round(w*scale); h=Math.round(h*scale);
+        const c=el("canvas"); c.width=w; c.height=h;
+        const cx=c.getContext("2d"); cx.drawImage(img,0,0,w,h);
+        // If the image has any transparency we MUST keep PNG — exporting to JPEG
+        // has no alpha channel and flattens transparent pixels to black, which is
+        // what put an ugly black box behind transparent icons.
+        let hasAlpha=false;
+        try{ const d=cx.getImageData(0,0,w,h).data; for(let i=3;i<d.length;i+=4){ if(d[i]<250){ hasAlpha=true; break; } } }
+        catch(e){ hasAlpha=true; }   // if we can't inspect the pixels, play it safe and keep PNG
+        const png=c.toDataURL("image/png");
+        if(hasAlpha){ resolve(png); return; }
+        const jpeg=c.toDataURL("image/jpeg",0.85);
+        resolve(png.length<=jpeg.length?png:jpeg);   // opaque image -> keep the smaller file
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/* ==========================================================================
+   3. AUDIO — synthesized retro beeps
+   ========================================================================== */
+let AC=null;
+function audio(){ if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } if(AC&&AC.state==="suspended") AC.resume(); return AC; }
+function beep(freq,dur=0.05,type="square",vol=0.08){
+  const ac=audio(); if(!ac) return;
+  const o=ac.createOscillator(),g=ac.createGain();
+  o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(vol,ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+dur);
+  o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+dur);
+}
+function sfxTick(step){ beep(520+step*14,0.045,"square",0.05); }
+function sfxWhammy(){ const ac=audio(); if(!ac)return; const o=ac.createOscillator(),g=ac.createGain(); o.type="sawtooth"; o.frequency.setValueAtTime(300,ac.currentTime); o.frequency.exponentialRampToValueAtTime(60,ac.currentTime+0.6); g.gain.setValueAtTime(0.12,ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+0.6); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime+0.6); }
+function sfxFanfare(){ [523,659,784,1047,1319].forEach((f,i)=>setTimeout(()=>beep(f,0.16,"triangle",0.1),i*110)); }
+
+/* ==========================================================================
+   4. GAME STATE
+   ========================================================================== */
+const S = { phase:"idle", board:[], litIndex:0, fastTimer:null };
+
+/* Resolve cfg.layout into 18 live tiles */
+function rebuildBoard(){
+  S.board = cfg.layout.map(cell=>{
+    if(cell.type==="prize"){
+      const p = cfg.prizes.find(x=>x.id===cell.prizeId);
+      if(!p) return {type:"whammy"};                 // prize was deleted
+      if(p.inventory<=0) return {type:"soldout", prize:p};
+      return {type:"prize", prize:p};
+    }
+    return {type:"whammy"};
+  });
+}
+
+/* ==========================================================================
+   5. RENDERING
+   ========================================================================== */
+const boardEl = $("#board");
+let tileEls = [];
+
+function buildTiles(){
+  tileEls.forEach(t=>t.remove()); tileEls=[];
+  for(let i=0;i<18;i++){
+    const t = el("div","tile");
+    t.dataset.index=i;
+    const [r,c]=PERIM[i]; t.style.gridRow=r; t.style.gridColumn=c;
+    t.setAttribute("role","img");
+    boardEl.appendChild(t); tileEls.push(t);
+  }
+  paintTiles();
+}
+
+function tileArt(tile, lit){
+  if(tile.type==="whammy") return lit ? (cfg.whammyTileOn||cfg.whammyTileOff) : cfg.whammyTileOff;
+  const p = tile.prize;
+  return lit ? (p.tileOn||p.tileOff) : p.tileOff;
+}
+
+function paintTiles(){
+  S.board.forEach((tile,i)=>{
+    const node = tileEls[i];
+    const lit = node.classList.contains("lit")||node.classList.contains("win");
+    node.className = "tile" + (lit?" lit":"");
+    node.innerHTML="";
+    const art = tileArt(tile, lit);
+    if(art){
+      node.style.backgroundImage = `url(${art})`;
+      node.style.backgroundColor = "";
+    } else {
+      // Fallback when no art is uploaded yet — flat colour + name.
+      node.style.backgroundImage = "";
+      node.style.backgroundColor = tile.type==="whammy" ? cfg.whammyColor : tile.prize.color;
+      node.innerHTML = `<span class="lbl">${tile.type==="whammy"?"WHAMMY":tile.prize.name}</span>`;
+    }
+    if(tile.type==="soldout"){
+      node.classList.add("t-soldout");
+      node.insertAdjacentHTML("beforeend",'<span class="sold">SOLD OUT</span>');
+      node.setAttribute("aria-label", tile.prize.name+" (sold out)");
+    } else {
+      node.setAttribute("aria-label", tile.type==="whammy"?"Whammy":tile.prize.name);
+    }
+  });
+}
+
+function setStatus(main,sub){ $("#status").textContent=main||""; if(sub!==undefined) $("#subStatus").textContent=sub; }
+
+/* Spin button: shows the branded SPIN artwork while idle, swaps to a plain
+   red circular STOP button (no dedicated art was provided for that state)
+   once the board is spinning. */
+function renderSpinControl(){
+  const wrap = $("#spinBtnWrap"); wrap.innerHTML="";
+  if(S.phase==="idle"){
+    if(cfg.spinBtnImg){
+      const img = el("img"); img.id="spinBtnImg"; img.src=cfg.spinBtnImg; img.alt="Spin";
+      bindPress(img, startSpin); wrap.appendChild(img);
+    } else {
+      const b = el("button","circleBtn"); b.textContent="SPIN"; b.style.animation="none";
+      bindPress(b, startSpin); wrap.appendChild(b);
+    }
+  } else if(S.phase==="spinning"){
+    const b = el("button","circleBtn"); b.textContent="STOP!"; b.setAttribute("aria-label","Stop the board");
+    bindPress(b, stopSpin); wrap.appendChild(b);
+  }
+}
+
+/* ==========================================================================
+   6. INPUT — touchstart-first with click fallback (Standard B)
+   ========================================================================== */
+function bindPress(node, fn){
+  let handled=0;
+  const run=(e)=>{ const now=performance.now(); if(now-handled<400) return; handled=now; audio(); e.preventDefault(); fn(e); };
+  node.addEventListener("touchstart",run,{passive:false});
+  node.addEventListener("click",run);
+}
+
+/* ==========================================================================
+   7. PER-SQUARE ODDS ENGINE (Plinko-style)
+   --------------------------------------------------------------------------
+   Whammy% (slider) = total chance of any whammy square. The remaining
+   (1 - whammy%) splits evenly across every LIVE prize square, so a prize
+   placed on more squares wins proportionally more often. Sold-out / deleted
+   prizes are not landable, so the odds automatically redistribute to 100%.
+   ========================================================================== */
+function pickTargetIndex(){
+  const whammy=[], prize=[];
+  S.board.forEach((t,i)=>{
+    if(t.type==="prize") prize.push(i);
+    else if(t.type==="whammy") whammy.push(i);
+    // soldout -> not landable
+  });
+  const wp = cfg.whammyProb;
+  const weights = []; // {i, w}
+  if(prize.length===0){                          // nothing to win -> all whammy
+    (whammy.length?whammy:S.board.map((_,i)=>i)).forEach(i=>weights.push({i,w:1}));
+  } else if(whammy.length===0){                  // no whammies placed -> pure prizes
+    prize.forEach(i=>weights.push({i,w:1}));
+  } else {                                        // honour whammy%, split the rest per prize square
+    whammy.forEach(i=>weights.push({i, w: wp/whammy.length}));
+    prize.forEach(i=>weights.push({i, w: (1-wp)/prize.length}));
+  }
+  let tot=weights.reduce((s,x)=>s+x.w,0), r=Math.random()*tot;
+  for(const x of weights){ r-=x.w; if(r<=0) return x.i; }
+  return weights[weights.length-1].i;
+}
+
+/* ==========================================================================
+   8. SPIN FLOW
+   ========================================================================== */
+function highlight(i){
+  tileEls.forEach((t,idx)=>{ if(idx!==i){ t.classList.remove("lit","win"); } });
+  tileEls[i].classList.add("lit");
+  paintTiles();
+  S.litIndex=i;
+}
+
+function startSpin(){
+  if(S.phase!=="idle") return;
+  S.phase="spinning";
+  renderSpinControl();
+  setStatus("SPINNING…","Hit STOP to lock it in!");
+  let step=0;
+  S.fastTimer=setInterval(()=>{ highlight((S.litIndex+1)%18); sfxTick(step++%12); }, 80);
+}
+function stopSpin(){
+  if(S.phase!=="spinning") return;
+  clearInterval(S.fastTimer); S.fastTimer=null;
+  S.phase="decel"; renderSpinControl(); setStatus("…","");
+  const target = pickTargetIndex();                        // backend decides the landing square
+  const rawDist = ((target - S.litIndex) % 18 + 18) % 18;
+  const totalSteps = rawDist + 18;                         // one extra lap for a satisfying decel
+  decelStep(totalSteps, totalSteps, target);
+}
+function decelStep(remaining, totalSteps, target){
+  const taken = totalSteps - remaining;
+  highlight((S.litIndex+1)%18);
+  sfxTick(24 - Math.min(24, Math.round((taken/totalSteps)*24)));
+  if(remaining<=1){ landOn(target); return; }
+  const t = taken/totalSteps;
+  const delay = 80 + 400*Math.pow(t,2.3);
+  setTimeout(()=>decelStep(remaining-1,totalSteps,target), delay);
+}
+function landOn(target){
+  highlight(target);
+  tileEls[target].classList.add("win");
+  paintTiles();
+  // Hold on the landed square for a beat so the player can clearly see where it
+  // stopped before the result overlay (winner pop-up / whammy) covers the screen.
+  S.phase="landed";
+  setTimeout(()=>applyOutcome(S.board[target]), 1000);
+}
+
+/* ==========================================================================
+   9. OUTCOMES  (prize win  or  whammy)
+   ========================================================================== */
+function applyOutcome(tile){
+  S.phase="result";
+  if(tile.type==="prize"){ awardPrize(tile.prize); }
+  else { doWhammy(); }   // whammy (soldout is never landable)
+}
+
+/* PHYSICAL PRIZE — inventory decrements immediately (Standard D) */
+function awardPrize(prize){
+  prize.inventory -= 1;
+  saveLocal();
+  sfxFanfare();
+  showWinner(prize);
+}
+function showWinner(prize){
+  const ov=$("#winnerOverlay");
+  const bg = cfg.winnerBgs[prize.winnerBg] || cfg.winnerBgs.purple;
+  ov.style.backgroundImage = bg ? `url(${bg})` : "";
+  ov.style.backgroundColor = bg ? "" : (prize.color||"#7c3aed");
+  const img=$("#winnerImg");
+  if(prize.productPhoto){ img.src=prize.productPhoto; img.style.display="block"; }
+  else { img.style.display="none"; }
+  $("#winnerName").textContent = prize.name;
+  // Board shrinks up into the corner, the winner card slides up behind it,
+  // then confetti rains once the card has settled.
+  $("#boardWrap").classList.add("shrink");
+  showOverlay("#winnerOverlay");
+  setTimeout(()=>fireConfetti(true), 550);
+  armDismiss(ov, ()=>{
+    hideOverlay("#winnerOverlay"); stopConfetti();
+    $("#boardWrap").classList.remove("shrink");
+    resetGame();
+  });
+}
+
+/* WHAMMY — no prize; screen shake + overlay, then reset */
+function doWhammy(){
+  sfxWhammy();
+  const stage=$("#stage");
+  if(!REDUCED){ stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake"); }
+  const ov=$("#whammyOverlay");
+  ov.style.backgroundImage = cfg.whammyBg ? `url(${cfg.whammyBg})` : "";
+  ov.style.backgroundColor = cfg.whammyBg ? "" : "#c1122e";
+  $("#whammyCharImg").src = cfg.whammyChar||"";
+  showOverlay("#whammyOverlay");
+  armDismiss(ov, ()=>{ hideOverlay("#whammyOverlay"); resetGame(); }, 2600);
+}
+
+/* Reset for the next player (inventory changes already persisted) */
+function resetGame(){
+  S.phase="idle";
+  rebuildBoard(); paintTiles();
+  tileEls.forEach(t=>t.classList.remove("lit","win"));
+  renderSpinControl();
+  setStatus(cfg.idleTitle||"", cfg.idleSub||"Land on a prize — dodge the Whammy!");
+}
+
+/* ==========================================================================
+   10. OVERLAY HELPERS
+   ========================================================================== */
+function showOverlay(sel){ $(sel).classList.add("show"); }
+function hideOverlay(sel){ $(sel).classList.remove("show"); }
+/* Attach a one-shot tap-to-dismiss (plus optional auto-timeout) to an overlay */
+function armDismiss(ov, fn, autoMs){
+  let done=false, timer=null;
+  const go=()=>{ if(done) return; done=true; if(timer) clearTimeout(timer);
+    ov.removeEventListener("touchstart",go); ov.removeEventListener("click",go); fn(); };
+  setTimeout(()=>{ ov.addEventListener("touchstart",go,{passive:true}); ov.addEventListener("click",go); }, 400);
+  if(autoMs) timer=setTimeout(go, autoMs);
+}
+
+/* ==========================================================================
+   11. CONFETTI (rAF)
+   ========================================================================== */
+const confettiCanvas=$("#confetti"), ctx=confettiCanvas.getContext("2d");
+let confParticles=[], confRAF=null, confLoop=false;
+function sizeCanvas(){ confettiCanvas.width=innerWidth; confettiCanvas.height=innerHeight; }
+// Palette + shapes sampled directly from the MKG-2174 winner-screen artwork
+// (crosses, dots, pill bars and quarter-ring arcs in coral/teal/purple/blue/navy/maroon)
+// so the falling confetti matches the wireframe instead of generic party colors.
+const CONF_COLORS=["#fa4635","#1cc6b9","#9354d6","#4b97d8","#2f5993","#a92922","#007e7a"];
+const CONF_SHAPES=["circle","cross","bar","arc"];
+function fireConfetti(loop){
+  if(REDUCED) return;
+  sizeCanvas(); confettiCanvas.classList.add("show"); confLoop=!!loop;
+  const n=loop?160:120;
+  for(let i=0;i<n;i++){
+    confParticles.push({ x:Math.random()*innerWidth, y:-20-Math.random()*innerHeight*0.4,
+      vx:(Math.random()-0.5)*6, vy:2+Math.random()*5, s:9+Math.random()*11,
+      rot:Math.random()*6.28, vr:(Math.random()-0.5)*0.25,
+      color:CONF_COLORS[(Math.random()*CONF_COLORS.length)|0],
+      shape:CONF_SHAPES[(Math.random()*CONF_SHAPES.length)|0] });
+  }
+  if(!confRAF) confRAF=requestAnimationFrame(confTick);
+}
+function drawConfPiece(p){
+  ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot);
+  ctx.fillStyle=p.color; ctx.strokeStyle=p.color;
+  const s=p.s;
+  if(p.shape==="circle"){
+    ctx.beginPath(); ctx.arc(0,0,s*0.42,0,Math.PI*2); ctx.fill();
+  } else if(p.shape==="cross"){
+    const a=s*0.34, b=s*0.92;
+    ctx.fillRect(-b/2,-a/2,b,a);
+    ctx.fillRect(-a/2,-b/2,a,b);
+  } else if(p.shape==="arc"){
+    ctx.lineWidth=s*0.3;
+    ctx.beginPath(); ctx.arc(0,0,s*0.45,0,Math.PI*1.3); ctx.stroke();
+  } else { // pill/bar
+    ctx.beginPath();
+    if(ctx.roundRect){ ctx.roundRect(-s/2,-s*0.22,s,s*0.44,s*0.2); }
+    else { ctx.rect(-s/2,-s*0.22,s,s*0.44); }
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function confTick(){
+  ctx.clearRect(0,0,confettiCanvas.width,confettiCanvas.height);
+  confParticles.forEach(p=>{ p.x+=p.vx; p.y+=p.vy; p.vy+=0.12; p.rot+=p.vr; drawConfPiece(p); });
+  confParticles=confParticles.filter(p=>p.y<confettiCanvas.height+30);
+  if(confLoop && confParticles.length<80) fireConfetti(true);
+  if(confParticles.length){ confRAF=requestAnimationFrame(confTick); }
+  else { confRAF=null; confettiCanvas.classList.remove("show"); }
+}
+function stopConfetti(){ confLoop=false; }
+addEventListener("resize", ()=>{ if(confettiCanvas.classList.contains("show")) sizeCanvas(); });
+
+/* ==========================================================================
+   12. APPEARANCE
+   ========================================================================== */
+function applyAppearance(){
+  document.documentElement.style.setProperty("--accent", cfg.accent);
+  $("#title").textContent = cfg.title || "Press Your Luck";
+  const board=$("#board");
+  board.style.background = cfg.boardBg
+    ? `center/cover no-repeat url(${cfg.boardBg})`
+    : "linear-gradient(160deg,#2a1358,#140830)";
+}
+
+/* ==========================================================================
+   13. ADMIN PANEL
+   ========================================================================== */
+let adminUnlocked=false;
+function openAdmin(){ $("#adminPanel").classList.add("show"); $("#adminPanel").setAttribute("aria-hidden","false"); $("#adminBackdrop").classList.add("show"); syncAdminForm(); }
+function closeAdmin(){ $("#adminPanel").classList.remove("show"); $("#adminPanel").setAttribute("aria-hidden","true"); $("#adminBackdrop").classList.remove("show"); }
+bindPress($("#gearBtn"), ()=>{ if(adminUnlocked) openAdmin(); else openPin(); });
+bindPress($("#adminClose"), closeAdmin);
+$("#adminBackdrop").addEventListener("click", closeAdmin);
+
+/* PIN keypad */
+let pinBuf="";
+function openPin(){ pinBuf=""; renderPinDots(); $("#pinOverlay").classList.add("show"); }
+function closePin(){ $("#pinOverlay").classList.remove("show"); }
+function renderPinDots(){ document.querySelectorAll("#pinBox .dot").forEach((d,i)=>d.classList.toggle("on", i<pinBuf.length)); }
+document.querySelectorAll("#pinBox .keys button").forEach(b=>{
+  bindPress(b, ()=>{
+    const k=b.dataset.k;
+    if(k==="x"){ closePin(); return; }
+    if(k==="del"){ pinBuf=pinBuf.slice(0,-1); renderPinDots(); return; }
+    if(pinBuf.length<4){ pinBuf+=k; renderPinDots(); }
+    if(pinBuf.length===4){
+      if(pinBuf===ADMIN_CODE){ adminUnlocked=true; closePin(); openAdmin(); }
+      else { const box=$("#pinBox"); box.classList.add("err"); beep(140,0.2,"sawtooth",0.1); setTimeout(()=>{box.classList.remove("err");pinBuf="";renderPinDots();},420); }
+    }
+  });
+});
+
+/* form <-> config */
+function syncAdminForm(){
+  $("#cfgWhammy").value = Math.round(cfg.whammyProb*100); $("#whammyVal").textContent = Math.round(cfg.whammyProb*100)+"%";
+  $("#cfgIdleSub").value = cfg.idleSub;
+  renderMiniBoard();
+  renderPrizeEditor();
+}
+$("#cfgWhammy").addEventListener("input", e=>{ cfg.whammyProb=(+e.target.value)/100; $("#whammyVal").textContent=e.target.value+"%"; saveLocal(); });
+$("#cfgIdleSub").addEventListener("input", e=>{ cfg.idleSub=e.target.value; if(S.phase==="idle") setStatus(cfg.idleTitle, cfg.idleSub); saveLocal(); });
+
+bindPress($("#exportBtn"), exportConfig);
+bindPress($("#resetCfg"), ()=>{ if(confirm("Reset all settings to defaults? This clears prizes, board layout & images on this device.")){ cfg=defaultConfig(); saveLocal(); applyAppearance(); syncAdminForm(); resetGame(); } });
+
+/* ---- Per-square board editor ---- */
+function squareSummary(cell){
+  if(cell.type==="prize"){ const p=cfg.prizes.find(x=>x.id===cell.prizeId); if(p) return {label:p.name, art:p.tileOff, color:p.color, dead:p.inventory<=0}; return {label:"(missing)", whammy:true}; }
+  return {label:"WHAMMY", whammy:true};
+}
+function renderMiniBoard(){
+  const mb=$("#miniBoard"); mb.innerHTML="";
+  const center=el("div","mini center"); center.textContent="TAP A SQUARE"; mb.appendChild(center);
+  cfg.layout.forEach((cell,i)=>{
+    const s=squareSummary(cell);
+    const m=el("button","mini"+(s.dead?" soldout":""));
+    const [r,c]=PERIM[i]; m.style.gridRow=r; m.style.gridColumn=c;
+    const art = s.whammy ? cfg.whammyTileOff : s.art;
+    if(art){ m.style.backgroundImage=`url(${art})`; }
+    else { m.style.backgroundColor = s.whammy ? cfg.whammyColor : s.color; m.innerHTML = `<span class="mlbl">${s.label}</span>`; }
+    m.setAttribute("aria-label", `Square ${i+1}: ${s.label}. Tap to change.`);
+    bindPress(m, ()=>openPicker(i));
+    mb.appendChild(m);
+  });
+}
+
+/* ---- Square picker overlay ---- */
+let pickIdx=null;
+function openPicker(i){
+  pickIdx=i;
+  $("#pickTitle").textContent = "Square "+(i+1);
+  const opts=$("#pickOpts"); opts.innerHTML="";
+  const cur=cfg.layout[i];
+  // Whammy option
+  const wa=el("button","pickOpt"+(cur.type==="whammy"?" sel":""));
+  const wsw = el("span","sw"); wsw.style.backgroundColor=cfg.whammyColor; if(cfg.whammyTileOff) wsw.style.backgroundImage=`url(${cfg.whammyTileOff})`;
+  wa.appendChild(wsw); wa.insertAdjacentHTML("beforeend","<span>Whammy</span>");
+  bindPress(wa, ()=>setSquare({type:"whammy"}));
+  opts.appendChild(wa);
+  // Prize options
+  cfg.prizes.forEach(p=>{
+    const o=el("button","pickOpt"+(cur.type==="prize"&&cur.prizeId===p.id?" sel":""));
+    const sw = el("span","sw"); sw.style.backgroundColor=p.color; if(p.tileOff) sw.style.backgroundImage=`url(${p.tileOff})`;
+    o.appendChild(sw);
+    o.insertAdjacentHTML("beforeend", `<span>${p.name}</span><span class="meta">${p.inventory} left</span>`);
+    bindPress(o, ()=>setSquare({type:"prize",prizeId:p.id}));
+    opts.appendChild(o);
+  });
+  $("#squarePicker").classList.add("show");
+}
+function setSquare(cell){
+  if(pickIdx==null) return;
+  cfg.layout[pickIdx]=cell;
+  saveLocal();
+  $("#squarePicker").classList.remove("show");
+  renderMiniBoard();
+  if(S.phase==="idle"){ rebuildBoard(); paintTiles(); }
+}
+bindPress($("#pickCancel"), ()=>$("#squarePicker").classList.remove("show"));
+$("#squarePicker").addEventListener("click", e=>{ if(e.target.id==="squarePicker") $("#squarePicker").classList.remove("show"); });
+
+/* ---- Prize definitions CRUD ---- */
+const WINNER_BG_LABELS = {purple:"Purple",blue:"Blue",kingfisher:"Kingfisher (teal)",red:"Red"};
+function renderPrizeEditor(){
+  const list=$("#prizeList"); list.innerHTML="";
+  cfg.prizes.forEach((p,idx)=>{
+    const card=el("div","prizeCard");
+    const swStyle = p.tileOff ? `background-image:url(${p.tileOff});background-size:cover` : `background:${p.color}`;
+    card.innerHTML = `
+      <div class="pc-top">
+        <span class="pc-sw" style="${swStyle}"></span>
+        <span class="pc-name">${p.name||"(unnamed)"}</span>
+        <button class="miniBtn danger" data-del="${idx}">Delete</button>
+      </div>
+      <div class="row"><label>Name</label><input type="text" data-f="name" data-i="${idx}" value="${(p.name||"").replace(/"/g,'&quot;')}" style="width:60%"></div>
+      <div class="row"><label>Inventory</label><input type="number" data-f="inventory" data-i="${idx}" min="0" value="${p.inventory}" style="width:80px"></div>
+      <div class="row"><label>Winner banner</label>
+        <select data-f="winnerBg" data-i="${idx}">
+          ${Object.keys(WINNER_BG_LABELS).map(k=>`<option value="${k}" ${p.winnerBg===k?"selected":""}>${WINNER_BG_LABELS[k]}</option>`).join("")}
+        </select>
+      </div>
+      <div class="imgSlot"><img class="prev" src="${p.tileOff||""}" alt=""><label class="fileLbl">Board tile (off)<input type="file" accept="image/*" data-tileoff="${idx}"></label></div>
+      <div class="imgSlot"><img class="prev" src="${p.tileOn||""}" alt=""><label class="fileLbl">Board tile (lit)<input type="file" accept="image/*" data-tileon="${idx}"></label></div>
+      <div class="imgSlot"><img class="prev" src="${p.productPhoto||""}" alt=""><label class="fileLbl">Winner product photo<input type="file" accept="image/*" data-product="${idx}"></label></div>
+    `;
+    list.appendChild(card);
+  });
+  list.querySelectorAll("input[data-f],select[data-f]").forEach(inp=>{
+    inp.addEventListener("input", e=>{
+      const i=+e.target.dataset.i, f=e.target.dataset.f, v=e.target.value;
+      if(f==="inventory") cfg.prizes[i].inventory=Math.max(0,+v||0);
+      else cfg.prizes[i][f]=v;
+      if(f==="name"){ const c=$("#prizeList").children[i]; c.querySelector(".pc-name").textContent=cfg.prizes[i].name||"(unnamed)"; }
+      renderMiniBoard();
+      if(S.phase==="idle"){ rebuildBoard(); paintTiles(); }
+      saveLocal();
+    });
+  });
+  list.querySelectorAll("[data-del]").forEach(b=> bindPress(b, ()=>{ cfg.prizes.splice(+b.dataset.del,1); saveLocal(); if(S.phase==="idle"){rebuildBoard();paintTiles();} renderPrizeEditor(); renderMiniBoard(); }));
+  list.querySelectorAll("[data-tileoff]").forEach(inp=> inp.addEventListener("change", async e=>{ const f=e.target.files[0]; if(!f)return; const i=+e.target.dataset.tileoff; cfg.prizes[i].tileOff=await compressImage(f,400); saveLocal(); if(S.phase==="idle"){rebuildBoard();paintTiles();} renderPrizeEditor(); renderMiniBoard(); }));
+  list.querySelectorAll("[data-tileon]").forEach(inp=> inp.addEventListener("change", async e=>{ const f=e.target.files[0]; if(!f)return; const i=+e.target.dataset.tileon; cfg.prizes[i].tileOn=await compressImage(f,400); saveLocal(); renderPrizeEditor(); }));
+  list.querySelectorAll("[data-product]").forEach(inp=> inp.addEventListener("change", async e=>{ const f=e.target.files[0]; if(!f)return; const i=+e.target.dataset.product; cfg.prizes[i].productPhoto=await compressImage(f,1000); saveLocal(); renderPrizeEditor(); }));
+}
+bindPress($("#addPrize"), ()=>{ cfg.prizes.push({id:"p"+Date.now(), name:"New Prize", inventory:1, color:"#fbbf24", tileOff:"", tileOn:"", productPhoto:"", winnerBg:"purple"}); saveLocal(); renderPrizeEditor(); renderMiniBoard(); });
+
+/* ==========================================================================
+   14. GLOBAL INPUT (Standard I) — keyboard, audio unlock, no gesture zoom
+   ========================================================================== */
+["touchstart","pointerdown","keydown"].forEach(ev=> addEventListener(ev, ()=>audio(), {once:true, passive:true}));
+addEventListener("keydown", e=>{
+  if(e.code==="Space"||e.code==="Enter"){
+    if(S.phase==="idle"){ e.preventDefault(); startSpin(); }
+    else if(S.phase==="spinning"){ e.preventDefault(); stopSpin(); }
+  }
+  if(e.key==="Escape"){ closeAdmin(); closePin(); $("#squarePicker").classList.remove("show"); }
+});
+document.addEventListener("gesturestart", e=>e.preventDefault());
+document.addEventListener("dblclick", e=>e.preventDefault());
+
+
+/* ==========================================================================
+   LAYOUT FIT — sizes the board in pixels from the real window size so the game
+   fits any screen, including older kiosk browsers that lack dvh / min() /
+   clamp() / aspect-ratio / container-query units.
+   ========================================================================== */
+function fitLayout(){
+  var vw=window.innerWidth||document.documentElement.clientWidth, vh=window.innerHeight||document.documentElement.clientHeight;
+  var vmin=Math.min(vw,vh), root=document.documentElement.style;
+  function cl(lo,v,hi){ return Math.max(lo,Math.min(hi,v)); }
+  var bw=Math.min(vw*0.98, vh*0.98*9/16), bh=bw*16/9;
+  var g=cl(3,vmin*0.01,10), tw=(bw-g*5)/4;
+  var b=document.getElementById("board");
+  if(b){ b.style.width=Math.floor(bw)+"px"; b.style.height=Math.floor(bh)+"px"; }
+  root.setProperty("--gap", g+"px");
+  root.setProperty("--lbl", cl(7,tw*0.026*4,12)+"px");
+  root.setProperty("--sold", cl(8,tw*0.034*4,15)+"px");
+  root.setProperty("--circleW", Math.floor(bw*0.44)+"px");
+  root.setProperty("--circleFont", cl(14,bw*0.05,40)+"px");
+  root.setProperty("--statusFont", cl(11,bw*0.04,34)+"px");
+  root.setProperty("--subFont", cl(9,bw*0.03,26)+"px");
+  root.setProperty("--bannerFont", cl(26,vmin*0.095,130)+"px");
+  root.setProperty("--nameFont", cl(18,vmin*0.05,56)+"px");
+  root.setProperty("--subFont2", cl(13,vmin*0.03,36)+"px");
+  root.setProperty("--ovGap", cl(6,vh*0.016,14)+"px");
+}
+window.addEventListener("resize", fitLayout);
+window.addEventListener("orientationchange", function(){ setTimeout(fitLayout,200); });
+fitLayout();
+
+/* ==========================================================================
+   15. BOOT
+   ========================================================================== */
+(async function init(){
+  await bootConfig();
+  applyAppearance();
+  rebuildBoard();
+  buildTiles();
+  setStatus(cfg.idleTitle||"", cfg.idleSub||"Land on a prize — dodge the Whammy!");
+  renderSpinControl();
+})();
+</script>
